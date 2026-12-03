@@ -1,0 +1,2205 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>حامي القطيع - فزعة الراعي</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;900&display=swap" rel="stylesheet">
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+            font-family: 'Cairo', sans-serif;
+        }
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #1c130d;
+            touch-action: none;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            cursor: crosshair;
+        }
+        /* تأثيرات أزرار الأسلحة البدوية */
+        .weapon-btn {
+            transition: all 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+            box-shadow: 0 4px 10px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+        }
+        .weapon-btn:hover:not(:disabled) {
+            transform: translateY(-4px) scale(1.03);
+        }
+        .weapon-btn.active {
+            transform: translateY(-6px) scale(1.08);
+            border-color: #fbbf24;
+            background: linear-gradient(135deg, #92400e 0%, #78350f 100%);
+            box-shadow: 0 0 20px rgba(251, 191, 36, 0.6), inset 0 2px 4px rgba(255, 255, 255, 0.3);
+        }
+        .wood-panel {
+            background: linear-gradient(180deg, rgba(69, 39, 20, 0.92) 0%, rgba(43, 23, 11, 0.95) 100%);
+            border: 2px solid #b45309;
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.6);
+        }
+        @keyframes pulseGlow {
+            0%, 100% { box-shadow: 0 0 12px rgba(245, 158, 11, 0.5); }
+            50% { box-shadow: 0 0 24px rgba(245, 158, 11, 0.9); }
+        }
+        .shout-ready {
+            animation: pulseGlow 1.5s infinite;
+        }
+    </style>
+</head>
+<body class="relative w-full h-full overflow-hidden text-amber-50">
+
+    <!-- لوحة الرسم الرئيسية للعبة -->
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- شريط المعلومات العلوي (HUD) -->
+    <div id="hudTop" class="hidden absolute top-0 left-0 right-0 p-2 sm:p-4 flex flex-wrap justify-between items-center gap-2 pointer-events-none z-10">
+        <!-- حالة القطيع والنقاط -->
+        <div class="flex items-center gap-2 sm:gap-4 pointer-events-auto">
+            <div class="wood-panel px-3 py-1.5 sm:px-4 sm:py-2 rounded-2xl flex items-center gap-2">
+                <span class="text-xl sm:text-2xl">🐑</span>
+                <div>
+                    <div class="text-[10px] sm:text-xs text-amber-300 font-semibold">القطيع</div>
+                    <div id="sheepCountDisplay" class="text-sm sm:text-lg font-black text-white">8 / 8</div>
+                </div>
+            </div>
+
+            <div class="wood-panel px-3 py-1.5 sm:px-4 sm:py-2 rounded-2xl flex items-center gap-2">
+                <span class="text-xl sm:text-2xl">🪙</span>
+                <div>
+                    <div class="text-[10px] sm:text-xs text-amber-300 font-semibold">النقاط</div>
+                    <div id="scoreDisplay" class="text-sm sm:text-lg font-black text-amber-400">0</div>
+                </div>
+            </div>
+
+            <div class="wood-panel px-3 py-1.5 sm:px-4 sm:py-2 rounded-2xl flex items-center gap-2">
+                <span class="text-xl sm:text-2xl">⛺</span>
+                <div>
+                    <div class="text-[10px] sm:text-xs text-amber-300 font-semibold">الموجة</div>
+                    <div id="waveDisplay" class="text-sm sm:text-lg font-black text-emerald-400">1</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- الوقت في البادية وأزرار التحكم السريعة -->
+        <div class="flex items-center gap-2 pointer-events-auto">
+            <div id="timeBadge" class="wood-panel px-3 py-1.5 rounded-2xl text-xs sm:text-sm font-bold text-amber-200 hidden md:flex items-center gap-1.5">
+                <span id="timeIcon">☀️</span>
+                <span id="timeText">نهار البادية</span>
+            </div>
+
+            <button id="muteBtn" title="كتم / تشغيل الصوت" class="wood-panel p-2.5 sm:p-3 rounded-2xl hover:bg-amber-900/80 active:scale-95 transition text-lg sm:text-xl">
+                🔊
+            </button>
+            <button id="pauseBtn" title="إيقاف مؤقت" class="wood-panel p-2.5 sm:p-3 rounded-2xl hover:bg-amber-900/80 active:scale-95 transition text-lg sm:text-xl">
+                ⏸️
+            </button>
+        </div>
+    </div>
+
+    <!-- شريط الأسلحة والقدرات السفلي -->
+    <div id="hudBottom" class="hidden absolute bottom-2 sm:bottom-4 left-0 right-0 px-2 flex justify-center items-end pointer-events-none z-10">
+        <div class="wood-panel p-1.5 sm:p-2.5 rounded-3xl flex items-center gap-1.5 sm:gap-3 pointer-events-auto max-w-full overflow-x-auto">
+            <!-- 1. الحجارة -->
+            <button data-weapon="stone" class="weapon-btn active relative flex flex-col items-center justify-center w-14 h-16 sm:w-20 sm:h-20 rounded-2xl bg-stone-800/90 border-2 border-amber-700/60 p-1">
+                <span class="absolute top-1 right-1.5 text-[10px] font-bold text-amber-300/80">1</span>
+                <span class="text-xl sm:text-2xl">🪨</span>
+                <span class="text-[11px] sm:text-xs font-bold mt-0.5">حجارة</span>
+                <span class="text-[9px] text-stone-300 hidden sm:block">سريع</span>
+            </button>
+
+            <!-- 2. المقلاع -->
+            <button data-weapon="slingshot" class="weapon-btn relative flex flex-col items-center justify-center w-14 h-16 sm:w-20 sm:h-20 rounded-2xl bg-stone-800/90 border-2 border-amber-700/60 p-1">
+                <span class="absolute top-1 right-1.5 text-[10px] font-bold text-amber-300/80">2</span>
+                <span class="text-xl sm:text-2xl">🪃</span>
+                <span class="text-[11px] sm:text-xs font-bold mt-0.5">مقلاع</span>
+                <span class="text-[9px] text-amber-300 hidden sm:block">بعيد وقوي</span>
+            </button>
+
+            <!-- 3. النبال (القوس والسهم) -->
+            <button data-weapon="bow" class="weapon-btn relative flex flex-col items-center justify-center w-14 h-16 sm:w-20 sm:h-20 rounded-2xl bg-stone-800/90 border-2 border-amber-700/60 p-1">
+                <span class="absolute top-1 right-1.5 text-[10px] font-bold text-amber-300/80">3</span>
+                <span class="text-xl sm:text-2xl">🏹</span>
+                <span class="text-[11px] sm:text-xs font-bold mt-0.5">نِبال</span>
+                <span class="text-[9px] text-emerald-300 hidden sm:block">دقيق خارق</span>
+            </button>
+
+            <!-- 4. العصا -->
+            <button data-weapon="staff" class="weapon-btn relative flex flex-col items-center justify-center w-14 h-16 sm:w-20 sm:h-20 rounded-2xl bg-stone-800/90 border-2 border-amber-700/60 p-1">
+                <span class="absolute top-1 right-1.5 text-[10px] font-bold text-amber-300/80">4</span>
+                <span class="text-xl sm:text-2xl">🦯</span>
+                <span class="text-[11px] sm:text-xs font-bold mt-0.5">العصا</span>
+                <span class="text-[9px] text-orange-300 hidden sm:block">ضربة/رمي</span>
+            </button>
+
+            <!-- 5. الصراخ / النخوة البدوية (قدرة خاصة) -->
+            <button id="shoutBtn" data-weapon="shout" class="weapon-btn shout-ready relative overflow-hidden flex flex-col items-center justify-center w-16 h-16 sm:w-24 sm:h-20 rounded-2xl bg-gradient-to-b from-red-800 to-amber-900 border-2 border-amber-400 p-1">
+                <span class="absolute top-1 right-1.5 text-[10px] font-bold text-amber-200 z-10">5</span>
+                <div id="shoutCooldownOverlay" class="absolute bottom-0 left-0 right-0 bg-black/70 transition-all duration-100" style="height: 0%;"></div>
+                <span class="text-xl sm:text-2xl z-10">🗣️</span>
+                <span class="text-[11px] sm:text-xs font-black text-amber-200 mt-0.5 z-10">صيحة النخوة</span>
+                <span id="shoutStatusText" class="text-[9px] text-amber-100 z-10">جاهزة!</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- شاشة البداية الترحيبية -->
+    <div id="startScreen" class="fixed inset-0 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 z-30">
+        <div class="wood-panel max-w-2xl w-full rounded-3xl p-6 sm:p-8 text-center relative overflow-hidden">
+            <div class="inline-block bg-amber-600/30 border border-amber-400/50 rounded-full px-4 py-1 text-xs sm:text-sm font-bold text-amber-300 mb-3">
+                أهلاً بك في ربوع البادية الأصيلة ⛺
+            </div>
+            <h1 class="text-3xl sm:text-5xl font-black text-amber-400 drop-shadow-md mb-2">
+                حامي القطيع
+            </h1>
+            <h2 class="text-lg sm:text-xl font-bold text-amber-100 mb-4">
+                فزعة الراعي في وجه الذئاب والنسور واللصوص
+            </h2>
+            <p class="text-sm sm:text-base text-amber-200/90 leading-relaxed mb-6">
+                أنت راعٍ بدوي شهم تحمي قطيعك وكلبك الوفيّ في الصحراء. صوّب بالماوس أو اللمس نحو الأعداء قبل أن يصلوا إلى الأغنام، واستخدم أسلحتك وصيحتك البدوية لردعهم!
+            </p>
+
+            <!-- دليل الأسلحة والأعداء -->
+            <div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5 text-right mb-6 text-xs sm:text-sm">
+                <div class="bg-black/35 p-2.5 rounded-2xl border border-amber-700/40">
+                    <div class="font-bold text-amber-300">🪨 الحجارة والمقلاع</div>
+                    <div class="text-amber-100/80 text-xs mt-0.5">الحجارة للرمي السريع، والمقلاع لقذف الحجارة بقوة لمدى بعيد.</div>
+                </div>
+                <div class="bg-black/35 p-2.5 rounded-2xl border border-amber-700/40">
+                    <div class="font-bold text-emerald-300">🏹 النِبال والعصا</div>
+                    <div class="text-amber-100/80 text-xs mt-0.5">النبال سريعة ودقيقة، والعصا تردع القريبين وتدور في الهواء.</div>
+                </div>
+                <div class="bg-black/35 p-2.5 rounded-2xl border border-amber-700/40 col-span-2 sm:col-span-1">
+                    <div class="font-bold text-red-300">🗣️ صيحة النخوة (زر 5)</div>
+                    <div class="text-amber-100/80 text-xs mt-0.5">صيحة مدوية تُربك اللصوص وتدفع الذئاب للخلف!</div>
+                </div>
+            </div>
+
+            <button id="startGameBtn" class="w-full sm:w-auto px-10 py-4 rounded-2xl bg-gradient-to-r from-amber-500 via-orange-500 to-amber-600 hover:from-amber-400 hover:to-orange-500 text-stone-950 font-black text-lg sm:text-xl shadow-xl transform hover:scale-105 active:scale-95 transition">
+                ابدأ الحراسة الآن ⚔️
+            </button>
+        </div>
+    </div>
+
+    <!-- شاشة المتجر / الترقية بين الموجات -->
+    <div id="upgradeScreen" class="hidden fixed inset-0 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 z-30">
+        <div class="wood-panel max-w-lg w-full rounded-3xl p-6 text-center">
+            <div class="text-3xl mb-2">🎉</div>
+            <h2 id="waveCompleteTitle" class="text-2xl sm:text-3xl font-black text-amber-400 mb-1">
+                كفو يا راعي! انتهت الموجة 1
+            </h2>
+            <p class="text-sm text-amber-200 mb-4">
+                رصيدك الحالي: <span id="shopPointsDisplay" class="font-black text-amber-400 text-lg">0</span> نقطة 🪙
+            </p>
+
+            <div class="space-y-3 text-right mb-6">
+                <button id="buySheepBtn" class="w-full flex items-center justify-between p-3.5 rounded-2xl bg-black/40 hover:bg-amber-900/40 border border-amber-600/50 transition">
+                    <div class="flex items-center gap-3">
+                        <span class="text-2xl">🐑</span>
+                        <div>
+                            <div class="font-bold text-white">تعويض خروف للقطيع</div>
+                            <div class="text-xs text-amber-200/80">إضافة خروف جديد للقطيع (الحد الأقصى 10)</div>
+                        </div>
+                    </div>
+                    <span class="px-3 py-1 rounded-xl bg-amber-500 text-stone-950 font-black text-sm">150 🪙</span>
+                </button>
+
+                <button id="upgradeSlingshotBtn" class="w-full flex items-center justify-between p-3.5 rounded-2xl bg-black/40 hover:bg-amber-900/40 border border-amber-600/50 transition">
+                    <div class="flex items-center gap-3">
+                        <span class="text-2xl">🪃</span>
+                        <div>
+                            <div class="font-bold text-white">تقوية المقلاع والنبال</div>
+                            <div id="weaponLevelDesc" class="text-xs text-amber-200/80">المستوى الحالي: 1 (زيادة الضرر والسرعة)</div>
+                        </div>
+                    </div>
+                    <span id="weaponUpgradeCost" class="px-3 py-1 rounded-xl bg-amber-500 text-stone-950 font-black text-sm">200 🪙</span>
+                </button>
+
+                <button id="upgradeShoutBtn" class="w-full flex items-center justify-between p-3.5 rounded-2xl bg-black/40 hover:bg-amber-900/40 border border-amber-600/50 transition">
+                    <div class="flex items-center gap-3">
+                        <span class="text-2xl">🗣️</span>
+                        <div>
+                            <div class="font-bold text-white">حنجرة الأسد (صيحة أسرع)</div>
+                            <div id="shoutLevelDesc" class="text-xs text-amber-200/80">تقليل وقت انتظار الصيحة البدوية</div>
+                        </div>
+                    </div>
+                    <span id="shoutUpgradeCost" class="px-3 py-1 rounded-xl bg-amber-500 text-stone-950 font-black text-sm">180 🪙</span>
+                </button>
+            </div>
+
+            <button id="nextWaveBtn" class="w-full py-3.5 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-white font-black text-lg shadow-lg transition">
+                استعد للموجة التالية ⬅️
+            </button>
+        </div>
+    </div>
+
+    <!-- شاشة الإيقاف المؤقت -->
+    <div id="pauseScreen" class="hidden fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 z-30">
+        <div class="wood-panel max-w-sm w-full rounded-3xl p-6 text-center">
+            <h2 class="text-2xl font-black text-amber-400 mb-4">استراحة محارب ☕</h2>
+            <p class="text-sm text-amber-200 mb-6">القطيع بانتظار عودتك لحراسته.</p>
+            <div class="flex flex-col gap-3">
+                <button id="resumeBtn" class="w-full py-3 rounded-2xl bg-amber-500 text-stone-950 font-black text-base hover:bg-amber-400 transition">
+                    متابعة اللعب ▶️
+                </button>
+                <button id="restartFromPauseBtn" class="w-full py-3 rounded-2xl bg-stone-700 text-white font-bold text-base hover:bg-stone-600 transition">
+                    إعادة من البداية 🔄
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- شاشة نهاية اللعبة -->
+    <div id="gameOverScreen" class="hidden fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 z-30">
+        <div class="wood-panel max-w-md w-full rounded-3xl p-6 sm:p-8 text-center">
+            <div class="text-5xl mb-3">🐺💨</div>
+            <h2 class="text-3xl font-black text-red-400 mb-2">راحت الأغنام يا راعي!</h2>
+            <p class="text-sm text-amber-200 mb-6">
+                تمكنت الذئاب واللصوص من سرقة كامل القطيع، لكن شجاعتك ستُروى في البادية.
+            </p>
+            <div class="bg-black/40 rounded-2xl p-4 mb-6 flex justify-around border border-amber-700/40">
+                <div>
+                    <div class="text-xs text-amber-300">النقاط النهائية</div>
+                    <div id="finalScore" class="text-2xl font-black text-amber-400">0</div>
+                </div>
+                <div>
+                    <div class="text-xs text-amber-300">الموجة التي وصلتها</div>
+                    <div id="finalWave" class="text-2xl font-black text-emerald-400">1</div>
+                </div>
+            </div>
+            <button id="playAgainBtn" class="w-full py-4 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-400 hover:to-orange-500 text-stone-950 font-black text-lg shadow-xl transition">
+                افزع للقطيع من جديد 🔄
+            </button>
+        </div>
+    </div>
+
+    <!-- إشعار عائم للرسائل القصيرة -->
+    <div id="toastMsg" class="hidden fixed top-20 left-1/2 transform -translate-x-1/2 bg-amber-950/95 border border-amber-400 text-amber-200 px-4 py-2 rounded-full text-xs sm:text-sm font-bold shadow-lg z-40 pointer-events-none">
+    </div>
+
+<script>
+/**
+ * ============================================================================
+ * لعبة "حامي القطيع - فزعة الراعي"
+ * محرك لعبة 2D متكامل باللغة العربية مع Web Audio API ومؤثرات البادية
+ * ============================================================================
+ */
+
+// --- 1. نظام الصوت والمؤثرات الحية (Web Audio API + SpeechSynthesis) ---
+class DesertSoundEngine {
+    constructor() {
+        this.ctx = null;
+        this.muted = false;
+        this.lastSheepBleatTime = 0;
+        this.lastSpeechTime = 0;
+    }
+
+    init() {
+        if (!this.ctx) {
+            const AudioContext = window.AudioContext || window.webkitAudioContext;
+            if (AudioContext) {
+                this.ctx = new AudioContext();
+            }
+        }
+        if (this.ctx && this.ctx.state === 'suspended') {
+            this.ctx.resume();
+        }
+    }
+
+    toggleMute() {
+        this.muted = !this.muted;
+        if (this.muted && 'speechSynthesis' in window) {
+            window.speechSynthesis.cancel();
+        }
+        return this.muted;
+    }
+
+    // نطق العبارات باللغة العربية إن توفر محرك النطق في المتصفح
+    speakArabic(text, pitch = 1.0, rate = 1.05) {
+        if (this.muted || !('speechSynthesis' in window)) return;
+        const now = Date.now();
+        if (now - this.lastSpeechTime < 900) return; // منع تداخل الأصوات
+        this.lastSpeechTime = now;
+
+        try {
+            window.speechSynthesis.cancel();
+            const utterance = new SpeechSynthesisUtterance(text);
+            utterance.lang = 'ar-SA';
+            utterance.pitch = pitch;
+            utterance.rate = rate;
+            utterance.volume = 0.9;
+            window.speechSynthesis.speak(utterance);
+        } catch (e) {
+            // تجاهل في حال عدم دعم المتصفح
+        }
+    }
+
+    // صوت رمي الحجر أو المقلاع أو السهم
+    playThrow(weaponType) {
+        if (this.muted || !this.ctx) return;
+        this.init();
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+
+        if (weaponType === 'stone') {
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(320, now);
+            osc.frequency.exponentialRampToValueAtTime(110, now + 0.14);
+            gain.gain.setValueAtTime(0.25, now);
+            gain.gain.exponentialRampToValueAtTime(0.01, now + 0.14);
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(now);
+            osc.stop(now + 0.15);
+        } else if (weaponType === 'slingshot') {
+            // صوت مطاط المقلاع المشدود
+            osc.type = 'sawtooth';
+            osc.frequency.setValueAtTime(180, now);
+            osc.frequency.exponentialRampToValueAtTime(520, now + 0.08);
+            osc.frequency.exponentialRampToValueAtTime(140, now + 0.22);
+            gain.gain.setValueAtTime(0.3, now);
+            gain.gain.exponentialRampToValueAtTime(0.01, now + 0.22);
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(now);
+            osc.stop(now + 0.23);
+        } else if (weaponType === 'bow') {
+            // صوت وتر القوس والسهم
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(600, now);
+            osc.frequency.exponentialRampToValueAtTime(220, now + 0.18);
+            gain.gain.setValueAtTime(0.3, now);
+            gain.gain.exponentialRampToValueAtTime(0.01, now + 0.18);
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(now);
+            osc.stop(now + 0.19);
+        } else if (weaponType === 'staff') {
+            // صوت دوران العصا في الهواء
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(150, now);
+            osc.frequency.linearRampToValueAtTime(260, now + 0.12);
+            osc.frequency.linearRampToValueAtTime(130, now + 0.25);
+            gain.gain.setValueAtTime(0.28, now);
+            gain.gain.exponentialRampToValueAtTime(0.01, now + 0.25);
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(now);
+            osc.stop(now + 0.26);
+        }
+    }
+
+    // صوت إصابة الهدف (ضربة)
+    playHit() {
+        if (this.muted || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'square';
+        osc.frequency.setValueAtTime(160, now);
+        osc.frequency.exponentialRampToValueAtTime(45, now + 0.12);
+        gain.gain.setValueAtTime(0.3, now);
+        gain.gain.exponentialRampToValueAtTime(0.01, now + 0.12);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.13);
+    }
+
+    // صوت عواء الذئب المتألم عند إصابته (أووو!)
+    playWolfHowl() {
+        if (this.muted || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+
+        osc.type = 'sawtooth';
+        // نغمة عواء ذئب: ترتفع ثم تنخفض بحزن وألم
+        osc.frequency.setValueAtTime(280, now);
+        osc.frequency.exponentialRampToValueAtTime(580, now + 0.22);
+        osc.frequency.exponentialRampToValueAtTime(340, now + 0.65);
+        osc.frequency.exponentialRampToValueAtTime(190, now + 0.9);
+
+        // فلتر لتنعيم الصوت ليحاكي العواء
+        const filter = this.ctx.createBiquadFilter();
+        filter.type = 'bandpass';
+        filter.frequency.setValueAtTime(500, now);
+        filter.Q.setValueAtTime(3, now);
+
+        gain.gain.setValueAtTime(0.01, now);
+        gain.gain.linearRampToValueAtTime(0.35, now + 0.15);
+        gain.gain.exponentialRampToValueAtTime(0.01, now + 0.92);
+
+        osc.connect(filter);
+        filter.connect(gain);
+        gain.connect(this.ctx.destination);
+
+        osc.start(now);
+        osc.stop(now + 0.95);
+    }
+
+    // صوت صرخة النسر عند إصابته
+    playEagleScreech() {
+        if (this.muted || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(1400, now);
+        osc.frequency.exponentialRampToValueAtTime(750, now + 0.35);
+
+        gain.gain.setValueAtTime(0.25, now);
+        gain.gain.exponentialRampToValueAtTime(0.01, now + 0.35);
+
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.36);
+    }
+
+    // صوت اللص عند إصابته + نطق "الله لا يوفقك"
+    playThiefCry(phrase) {
+        if (this.muted) return;
+        if (this.ctx) {
+            const now = this.ctx.currentTime;
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(350, now);
+            osc.frequency.linearRampToValueAtTime(200, now + 0.25);
+            gain.gain.setValueAtTime(0.25, now);
+            gain.gain.exponentialRampToValueAtTime(0.01, now + 0.25);
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(now);
+            osc.stop(now + 0.26);
+        }
+        this.speakArabic(phrase, 1.15, 1.1);
+    }
+
+    // صوت ثغاء استغاثة القطيع ("ماءءء!") عند إخطاء الهدف أو اقتراب الخطر
+    playSheepDistress() {
+        if (this.muted || !this.ctx) return;
+        const nowMs = Date.now();
+        if (nowMs - this.lastSheepBleatTime < 1200) return;
+        this.lastSheepBleatTime = nowMs;
+
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const lfo = this.ctx.createOscillator();
+        const lfoGain = this.ctx.createGain();
+        const mainGain = this.ctx.createGain();
+
+        // اهتزاز الصوت لمحاكاة ثغاء الخروف (ماءءء)
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(310, now);
+        osc.frequency.linearRampToValueAtTime(265, now + 0.55);
+
+        lfo.type = 'sine';
+        lfo.frequency.setValueAtTime(26, now); // اهتزاز سريع
+        lfoGain.gain.setValueAtTime(22, now);
+
+        lfo.connect(lfoGain);
+        lfoGain.connect(osc.frequency);
+
+        const filter = this.ctx.createBiquadFilter();
+        filter.type = 'bandpass';
+        filter.frequency.setValueAtTime(750, now);
+        filter.Q.setValueAtTime(2.5, now);
+
+        mainGain.gain.setValueAtTime(0.01, now);
+        mainGain.gain.linearRampToValueAtTime(0.28, now + 0.08);
+        mainGain.gain.exponentialRampToValueAtTime(0.01, now + 0.58);
+
+        osc.connect(filter);
+        filter.connect(mainGain);
+        mainGain.connect(this.ctx.destination);
+
+        osc.start(now);
+        lfo.start(now);
+        osc.stop(now + 0.6);
+        lfo.stop(now + 0.6);
+    }
+
+    // صوت صيحة النخوة البدوية للراعي
+    playShepherdShout(phrase) {
+        if (this.muted) return;
+        if (this.ctx) {
+            const now = this.ctx.currentTime;
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = 'sawtooth';
+            osc.frequency.setValueAtTime(140, now);
+            osc.frequency.exponentialRampToValueAtTime(240, now + 0.15);
+            osc.frequency.exponentialRampToValueAtTime(110, now + 0.55);
+            gain.gain.setValueAtTime(0.35, now);
+            gain.gain.exponentialRampToValueAtTime(0.01, now + 0.55);
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(now);
+            osc.stop(now + 0.56);
+        }
+        this.speakArabic(phrase, 0.85, 1.0);
+    }
+}
+
+// --- 2. الثوابت وإعدادات اللعبة ---
+const sound = new DesertSoundEngine();
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+
+let W = window.innerWidth;
+let H = window.innerHeight;
+let groundY = H * 0.78;
+
+function resizeCanvas() {
+    W = window.innerWidth;
+    H = window.innerHeight;
+    canvas.width = W;
+    canvas.height = H;
+    groundY = H * 0.78;
+    if (game && game.shepherd) {
+        game.shepherd.x = W * 0.84;
+        game.shepherd.y = groundY;
+        game.dog.x = W * 0.74;
+        game.dog.y = groundY + 6;
+        game.repositionSheep();
+    }
+}
+window.addEventListener('resize', resizeCanvas);
+
+// عبارات اللهجة البدوية الأصيلة
+const BEDOUIN_PHRASES = {
+    thiefHit: [
+        "الله لا يوفقك!",
+        "يا ويلي انفضحنا!",
+        "ابعد ابعد الله لا يوفقك!",
+        "حسبي الله عليك يا راعي!",
+        "يا قردي انكشفنا!"
+    ],
+    wolfHit: [
+        "أوووو! عووو!",
+        "أووو! يا ويلي!",
+        "عووو! الهرب!"
+    ],
+    eagleHit: [
+        "كاااك! انكسرت جنحاني!",
+        "غاااق! ابعد عني!"
+    ],
+    sheepHelp: [
+        "ماءءء! الحقنا يا راعي!",
+        "ماءءء! الذئب جاي!",
+        "ماءءء! فزعتك يا راعي!",
+        "ماءءء! يا ويلي!"
+    ],
+    shepherdShout: [
+        "يا ويلكم مني!",
+        "ابعد يا خايب!",
+        "خسئت يا ذيب!",
+        "أبشروا بالفزعة!"
+    ]
+};
+
+// تعريف الأسلحة
+const WEAPONS = {
+    stone: {
+        id: 'stone',
+        name: 'حجارة',
+        speed: 15,
+        gravity: 0.32,
+        damage: 1,
+        cooldown: 320,
+        radius: 7,
+        color: '#9ca3af'
+    },
+    slingshot: {
+        id: 'slingshot',
+        name: 'مقلاع',
+        speed: 23,
+        gravity: 0.16,
+        damage: 2,
+        cooldown: 550,
+        radius: 9,
+        color: '#d97706'
+    },
+    bow: {
+        id: 'bow',
+        name: 'نِبال',
+        speed: 29,
+        gravity: 0.08,
+        damage: 3,
+        cooldown: 650,
+        radius: 6,
+        color: '#10b981'
+    },
+    staff: {
+        id: 'staff',
+        name: 'العصا',
+        speed: 14,
+        gravity: 0.25,
+        damage: 2.5,
+        cooldown: 600,
+        radius: 18,
+        color: '#92400e'
+    }
+};
+
+// --- 3. كائنات اللعبة (الراعي، الأغنام، الأعداء، المقذوفات، الفقاعات) ---
+
+class SpeechBubble {
+    constructor(x, y, text, bgColor = '#ffffff', textColor = '#1c1917', duration = 1800) {
+        this.x = x;
+        this.y = y;
+        this.text = text;
+        this.bgColor = bgColor;
+        this.textColor = textColor;
+        this.duration = duration;
+        this.age = 0;
+        this.vy = -0.35;
+    }
+
+    update(dt) {
+        this.age += dt;
+        this.y += this.vy;
+    }
+
+    draw(ctx) {
+        const alpha = Math.max(0, 1 - Math.pow(this.age / this.duration, 2));
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.font = 'bold 14px Cairo, sans-serif';
+        const metrics = ctx.measureText(this.text);
+        const padX = 12;
+        const boxW = metrics.width + padX * 2;
+        const boxH = 30;
+        const bx = Math.max(10, Math.min(W - boxW - 10, this.x - boxW / 2));
+        const by = Math.max(60, this.y - boxH);
+
+        // ظل الفقاعة
+        ctx.fillStyle = 'rgba(0,0,0,0.35)';
+        this.roundRect(ctx, bx + 2, by + 3, boxW, boxH, 12);
+        ctx.fill();
+
+        // جسم الفقاعة
+        ctx.fillStyle = this.bgColor;
+        ctx.strokeStyle = '#78350f';
+        ctx.lineWidth = 2;
+        this.roundRect(ctx, bx, by, boxW, boxH, 12);
+        ctx.fill();
+        ctx.stroke();
+
+        // مثلث الفقاعة السفلي
+        ctx.beginPath();
+        ctx.moveTo(this.x - 6, by + boxH);
+        ctx.lineTo(this.x + 6, by + boxH);
+        ctx.lineTo(this.x, by + boxH + 7);
+        ctx.closePath();
+        ctx.fillStyle = this.bgColor;
+        ctx.fill();
+
+        // النص
+        ctx.fillStyle = this.textColor;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(this.text, bx + boxW / 2, by + boxH / 2 + 1);
+        ctx.restore();
+    }
+
+    roundRect(ctx, x, y, w, h, r) {
+        ctx.beginPath();
+        ctx.moveTo(x + r, y);
+        ctx.arcTo(x + w, y, x + w, y + h, r);
+        ctx.arcTo(x + w, y + h, x, y + h, r);
+        ctx.arcTo(x, y + h, x, y, r);
+        ctx.arcTo(x, y, x + w, y, r);
+        ctx.closePath();
+    }
+}
+
+class Particle {
+    constructor(x, y, vx, vy, color, size, life) {
+        this.x = x;
+        this.y = y;
+        this.vx = vx;
+        this.vy = vy;
+        this.color = color;
+        this.size = size;
+        this.life = life;
+        this.maxLife = life;
+    }
+    update(dt) {
+        this.x += this.vx;
+        this.y += this.vy;
+        this.vy += 0.12;
+        this.life -= dt;
+    }
+    draw(ctx) {
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, this.life / this.maxLife);
+        ctx.fillStyle = this.color;
+        ctx.beginPath();
+        ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+    }
+}
+
+class Projectile {
+    constructor(x, y, vx, vy, weaponType, damageLevel = 1) {
+        this.x = x;
+        this.y = y;
+        this.vx = vx;
+        this.vy = vy;
+        this.type = weaponType;
+        const spec = WEAPONS[weaponType];
+        this.gravity = spec.gravity;
+        this.damage = spec.damage * (1 + (damageLevel - 1) * 0.35);
+        this.radius = spec.radius;
+        this.color = spec.color;
+        this.angle = Math.atan2(vy, vx);
+        this.rotation = 0;
+        this.active = true;
+        this.hitSomething = false;
+    }
+
+    update() {
+        this.x += this.vx;
+        this.y += this.vy;
+        this.vy += this.gravity;
+        this.angle = Math.atan2(this.vy, this.vx);
+        this.rotation += 0.35;
+
+        // التحقق من الخروج من الشاشة أو الاصطدام بالأرض
+        if (this.y >= groundY + 12 || this.x < -50 || this.x > W + 50 || this.y > H + 50) {
+            this.active = false;
+            return 'missed';
+        }
+        return 'flying';
+    }
+
+    draw(ctx) {
+        ctx.save();
+        ctx.translate(this.x, this.y);
+
+        if (this.type === 'stone' || this.type === 'slingshot') {
+            // أثر حركة خفيف للمقلاع
+            if (this.type === 'slingshot') {
+                ctx.fillStyle = 'rgba(251, 191, 36, 0.35)';
+                ctx.beginPath();
+                ctx.arc(-this.vx * 0.6, -this.vy * 0.6, this.radius * 0.7, 0, Math.PI * 2);
+                ctx.fill();
+            }
+            ctx.fillStyle = this.type === 'slingshot' ? '#d97706' : '#78716c';
+            ctx.strokeStyle = '#292524';
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.arc(0, 0, this.radius, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+        } else if (this.type === 'bow') {
+            // رسم السهم البدوي
+            ctx.rotate(this.angle);
+            ctx.strokeStyle = '#78350f';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.moveTo(-18, 0);
+            ctx.lineTo(14, 0);
+            ctx.stroke();
+
+            // نصل السهم المعدني
+            ctx.fillStyle = '#e5e7eb';
+            ctx.beginPath();
+            ctx.moveTo(20, 0);
+            ctx.lineTo(10, -5);
+            ctx.lineTo(10, 5);
+            ctx.closePath();
+            ctx.fill();
+
+            // ريش السهم
+            ctx.fillStyle = '#10b981';
+            ctx.beginPath();
+            ctx.moveTo(-18, 0);
+            ctx.lineTo(-24, -5);
+            ctx.lineTo(-14, 0);
+            ctx.lineTo(-24, 5);
+            ctx.closePath();
+            ctx.fill();
+        } else if (this.type === 'staff') {
+            // العصا البدوية الدوارة (الخيزرانة / القنا)
+            ctx.rotate(this.rotation);
+            ctx.strokeStyle = '#78350f';
+            ctx.lineWidth = 6;
+            ctx.lineCap = 'round';
+            ctx.beginPath();
+            ctx.moveTo(-26, 0);
+            ctx.lineTo(26, 0);
+            ctx.stroke();
+
+            ctx.strokeStyle = '#d97706';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(-15, 0);
+            ctx.lineTo(15, 0);
+            ctx.stroke();
+        }
+
+        ctx.restore();
+    }
+}
+
+class Enemy {
+    constructor(type, wave) {
+        this.type = type; // 'wolf', 'eagle', 'thief'
+        this.wave = wave;
+        this.state = 'attacking'; // 'attacking', 'fleeing', 'stunned'
+        this.stunTimer = 0;
+        this.animPhase = Math.random() * Math.PI * 2;
+        this.capturedSheep = false;
+
+        const speedMult = 1 + (wave - 1) * 0.11;
+
+        if (type === 'wolf') {
+            this.x = -40;
+            this.y = groundY;
+            this.vx = (1.7 + Math.random() * 0.8) * speedMult;
+            this.vy = 0;
+            this.hp = 2 + Math.floor(wave / 3);
+            this.maxHp = this.hp;
+            this.width = 58;
+            this.height = 36;
+            this.points = 30;
+        } else if (type === 'eagle') {
+            this.x = -40;
+            this.y = H * (0.14 + Math.random() * 0.22);
+            this.baseY = this.y;
+            this.vx = (2.1 + Math.random() * 0.9) * speedMult;
+            this.vy = 0;
+            this.hp = 1.5 + Math.floor(wave / 4);
+            this.maxHp = this.hp;
+            this.width = 54;
+            this.height = 32;
+            this.points = 40;
+            this.swooping = false;
+        } else if (type === 'thief') {
+            this.x = -40;
+            this.y = groundY;
+            this.vx = (1.45 + Math.random() * 0.6) * speedMult;
+            this.vy = 0;
+            this.hp = 2.5 + Math.floor(wave / 2);
+            this.maxHp = this.hp;
+            this.width = 44;
+            this.height = 68;
+            this.points = 50;
+        }
+    }
+
+    update(dt, targetX) {
+        this.animPhase += 0.14;
+
+        if (this.state === 'stunned') {
+            this.stunTimer -= dt;
+            if (this.stunTimer <= 0) {
+                this.state = 'attacking';
+            }
+            return;
+        }
+
+        if (this.state === 'fleeing') {
+            if (this.type === 'eagle') {
+                this.x -= Math.abs(this.vx) * 2.4;
+                this.y -= 3.5;
+            } else {
+                this.x -= Math.abs(this.vx) * 2.8;
+                this.y = groundY - Math.abs(Math.sin(this.animPhase * 1.8)) * 8;
+            }
+            return;
+        }
+
+        // حالة الهجوم نحو القطيع
+        if (this.type === 'wolf') {
+            this.x += this.vx;
+            this.y = groundY - Math.abs(Math.sin(this.animPhase * 1.3)) * 5;
+        } else if (this.type === 'thief') {
+            // اللص يمشي بتسلل وانحناء
+            this.x += this.vx;
+        } else if (this.type === 'eagle') {
+            this.x += this.vx;
+            // عندما يقترب النسر من القطيع ينقض للأسفل
+            if (this.x > targetX - 240 && !this.swooping) {
+                this.swooping = true;
+            }
+            if (this.swooping) {
+                const dy = (groundY - 15) - this.y;
+                this.y += dy * 0.035;
+            } else {
+                this.y = this.baseY + Math.sin(this.animPhase * 0.7) * 18;
+            }
+        }
+    }
+
+    draw(ctx) {
+        ctx.save();
+        ctx.translate(this.x, this.y);
+
+        // قلب الاتجاه عند الهروب لليسار
+        if (this.state === 'fleeing') {
+            ctx.scale(-1, 1);
+        }
+
+        // علامة الارتباك عند الصراخ
+        if (this.state === 'stunned') {
+            ctx.font = 'bold 18px Cairo';
+            ctx.fillStyle = '#fbbf24';
+            ctx.fillText('💫 ؟!', -12, -this.height - 15);
+        }
+
+        if (this.type === 'wolf') {
+            this.drawWolf(ctx);
+        } else if (this.type === 'eagle') {
+            this.drawEagle(ctx);
+        } else if (this.type === 'thief') {
+            this.drawThief(ctx);
+        }
+
+        // شريط صحة مصغر إذا كان العدو مصاباً جزئياً
+        if (this.state === 'attacking' && this.hp < this.maxHp && this.hp > 0) {
+            const barW = 36;
+            ctx.fillStyle = 'rgba(0,0,0,0.6)';
+            ctx.fillRect(-barW / 2, -this.height - 12, barW, 5);
+            ctx.fillStyle = '#ef4444';
+            ctx.fillRect(-barW / 2, -this.height - 12, barW * (this.hp / this.maxHp), 5);
+        }
+
+        ctx.restore();
+    }
+
+    drawWolf(ctx) {
+        const legSwing = Math.sin(this.animPhase * 1.5) * 8;
+        // الذيل
+        ctx.strokeStyle = '#374151';
+        ctx.lineWidth = 6;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(-24, -18);
+        ctx.quadraticCurveTo(-38, -24 + legSwing * 0.5, -42, -12);
+        ctx.stroke();
+
+        // الأرجل
+        ctx.strokeStyle = '#1f2937';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(-15, -10);
+        ctx.lineTo(-15 - legSwing, 0);
+        ctx.moveTo(15, -10);
+        ctx.lineTo(15 + legSwing, 0);
+        ctx.stroke();
+
+        // الجسم
+        ctx.fillStyle = '#4b5563';
+        ctx.beginPath();
+        ctx.ellipse(0, -18, 25, 12, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // الرأس والخطم
+        ctx.fillStyle = '#374151';
+        ctx.beginPath();
+        ctx.arc(22, -25, 11, 0, Math.PI * 2);
+        ctx.fill();
+
+        // الخطم
+        ctx.beginPath();
+        ctx.moveTo(28, -27);
+        ctx.lineTo(40, -23);
+        ctx.lineTo(28, -19);
+        ctx.closePath();
+        ctx.fill();
+
+        // الأذنان
+        ctx.beginPath();
+        ctx.moveTo(16, -33);
+        ctx.lineTo(19, -43);
+        ctx.lineTo(23, -33);
+        ctx.fill();
+
+        // العين الحمراء الشرسة
+        ctx.fillStyle = this.state === 'fleeing' ? '#60a5fa' : '#ef4444';
+        ctx.beginPath();
+        ctx.arc(25, -26, 2.3, 0, Math.PI * 2);
+        ctx.fill();
+    }
+
+    drawEagle(ctx) {
+        const wingY = Math.sin(this.animPhase * 1.6) * 16;
+        // الجناح الخلفي
+        ctx.fillStyle = '#451a03';
+        ctx.beginPath();
+        ctx.moveTo(-5, -5);
+        ctx.quadraticCurveTo(-15, -25 - wingY, 10, -15 - wingY * 0.5);
+        ctx.closePath();
+        ctx.fill();
+
+        // جسم النسر
+        ctx.fillStyle = '#78350f';
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 22, 10, 0.15, 0, Math.PI * 2);
+        ctx.fill();
+
+        // الرأس الأبيض
+        ctx.fillStyle = '#f3f4f6';
+        ctx.beginPath();
+        ctx.arc(20, -2, 8, 0, Math.PI * 2);
+        ctx.fill();
+
+        // المنقار المعقوف الأصفر
+        ctx.fillStyle = '#f59e0b';
+        ctx.beginPath();
+        ctx.moveTo(26, -4);
+        ctx.quadraticCurveTo(35, -2, 31, 5);
+        ctx.lineTo(25, 2);
+        ctx.closePath();
+        ctx.fill();
+
+        // الجناح الأمامي
+        ctx.fillStyle = '#92400e';
+        ctx.beginPath();
+        ctx.moveTo(-8, 0);
+        ctx.quadraticCurveTo(-20, -22 + wingY, 8, -10 + wingY);
+        ctx.closePath();
+        ctx.fill();
+    }
+
+    drawThief(ctx) {
+        const walk = Math.sin(this.animPhase) * 7;
+        // الأرجل
+        ctx.strokeStyle = '#18181b';
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.moveTo(-6, -24);
+        ctx.lineTo(-6 - walk, 0);
+        ctx.moveTo(6, -24);
+        ctx.lineTo(6 + walk, 0);
+        ctx.stroke();
+
+        // عباءة اللص الداكنة (منحني قليلاً للتسلل)
+        ctx.fillStyle = '#27272a';
+        ctx.beginPath();
+        ctx.moveTo(-14, -22);
+        ctx.lineTo(-10, -52);
+        ctx.lineTo(14, -50);
+        ctx.lineTo(16, -22);
+        ctx.closePath();
+        ctx.fill();
+
+        // كيس فارغ بيده لسرقة الخروف
+        ctx.fillStyle = '#a16207';
+        ctx.beginPath();
+        ctx.arc(20, -26 + walk * 0.3, 9, 0, Math.PI * 2);
+        ctx.fill();
+
+        // الرأس واللثام
+        ctx.fillStyle = '#d6d3d1';
+        ctx.beginPath();
+        ctx.arc(4, -60, 10, 0, Math.PI * 2);
+        ctx.fill();
+
+        // لثام أسود
+        ctx.fillStyle = '#09090b';
+        ctx.fillRect(-5, -60, 18, 9);
+        ctx.beginPath();
+        ctx.arc(4, -63, 10, Math.PI, 0);
+        ctx.fill();
+
+        // العيون
+        ctx.fillStyle = '#fef08a';
+        ctx.fillRect(4, -62, 3, 2.5);
+        ctx.fillRect(9, -62, 3, 2.5);
+    }
+}
+
+// --- 4. المحرك الرئيسي للعبة ---
+class ShepherdGame {
+    constructor() {
+        this.state = 'start'; // 'start', 'playing', 'paused', 'upgrade', 'gameover'
+        this.score = 0;
+        this.wave = 1;
+        this.selectedWeapon = 'stone';
+        this.lastShotTime = 0;
+
+        // مستويات الترقية
+        this.weaponDamageLevel = 1;
+        this.shoutLevel = 1;
+        this.shoutCooldownMax = 10000; // 10 ثواني
+        this.shoutCooldownTimer = 0;
+
+        // كائنات المشهد
+        this.shepherd = {
+            x: W * 0.84,
+            y: groundY,
+            throwAnim: 0,
+            shoutAnim: 0
+        };
+
+        this.dog = {
+            x: W * 0.74,
+            y: groundY + 6,
+            barkAnim: 0
+        };
+
+        this.sheepList = [];
+        this.enemies = [];
+        this.projectiles = [];
+        this.bubbles = [];
+        this.particles = [];
+
+        // إدارة الموجة
+        this.enemiesToSpawn = [];
+        this.spawnTimer = 0;
+        this.spawnInterval = 2200;
+
+        // التصويب
+        this.pointer = { x: W * 0.4, y: H * 0.5, active: false };
+
+        // نجوم السماء لليل البادية
+        this.stars = Array.from({ length: 45 }, () => ({
+            x: Math.random(),
+            y: Math.random() * 0.5,
+            size: 1 + Math.random() * 2,
+            twinkle: Math.random() * Math.PI * 2
+        }));
+
+        this.initSheep(8);
+    }
+
+    initSheep(count) {
+        this.sheepList = [];
+        for (let i = 0; i < count; i++) {
+            this.addSheep();
+        }
+        this.repositionSheep();
+    }
+
+    addSheep() {
+        if (this.sheepList.length >= 10) return false;
+        this.sheepList.push({
+            offsetX: 0,
+            offsetY: 0,
+            phase: Math.random() * Math.PI * 2,
+            scared: 0,
+            size: 0.9 + Math.random() * 0.2
+        });
+        this.repositionSheep();
+        return true;
+    }
+
+    repositionSheep() {
+        const baseX = W * 0.68;
+        this.sheepList.forEach((s, idx) => {
+            const row = idx % 2;
+            const col = Math.floor(idx / 2);
+            s.baseX = baseX + col * 28 + (row * 12);
+            s.baseY = groundY + (row === 0 ? -4 : 10);
+        });
+    }
+
+    startNewGame() {
+        sound.init();
+        this.score = 0;
+        this.wave = 1;
+        this.weaponDamageLevel = 1;
+        this.shoutLevel = 1;
+        this.shoutCooldownMax = 10000;
+        this.shoutCooldownTimer = 0;
+        this.enemies = [];
+        this.projectiles = [];
+        this.bubbles = [];
+        this.particles = [];
+        this.initSheep(8);
+        this.setupWave(1);
+        this.state = 'playing';
+        this.updateHUD();
+    }
+
+    setupWave(waveNum) {
+        this.wave = waveNum;
+        this.enemies = [];
+        this.projectiles = [];
+        this.enemiesToSpawn = [];
+
+        const totalEnemies = 5 + waveNum * 3;
+        for (let i = 0; i < totalEnemies; i++) {
+            const r = Math.random();
+            if (waveNum === 1) {
+                this.enemiesToSpawn.push(r < 0.65 ? 'wolf' : 'thief');
+            } else if (waveNum === 2) {
+                this.enemiesToSpawn.push(r < 0.45 ? 'wolf' : (r < 0.75 ? 'thief' : 'eagle'));
+            } else {
+                this.enemiesToSpawn.push(r < 0.38 ? 'wolf' : (r < 0.68 ? 'thief' : 'eagle'));
+            }
+        }
+        this.spawnInterval = Math.max(950, 2200 - waveNum * 140);
+        this.spawnTimer = 600;
+        this.updateTimeTheme();
+        this.updateHUD();
+    }
+
+    updateTimeTheme() {
+        const cycle = (this.wave - 1) % 3;
+        const iconEl = document.getElementById('timeIcon');
+        const textEl = document.getElementById('timeText');
+        if (cycle === 0) {
+            iconEl.textContent = '☀️';
+            textEl.textContent = 'نهار البادية';
+        } else if (cycle === 1) {
+            iconEl.textContent = '🌅';
+            textEl.textContent = 'غروب الصحراء';
+        } else {
+            iconEl.textContent = '🌙';
+            textEl.textContent = 'ليل مقمر';
+        }
+    }
+
+    selectWeapon(weaponId) {
+        if (weaponId === 'shout') {
+            this.triggerShepherdShout();
+            return;
+        }
+        this.selectedWeapon = weaponId;
+        document.querySelectorAll('.weapon-btn[data-weapon]').forEach(btn => {
+            if (btn.dataset.weapon === weaponId) {
+                btn.classList.add('active');
+            } else {
+                btn.classList.remove('active');
+            }
+        });
+    }
+
+    // قدرة الصراخ / النخوة البدوية
+    triggerShepherdShout() {
+        if (this.state !== 'playing') return;
+        if (this.shoutCooldownTimer > 0) {
+            showToast('انتظر قليلاً ليستعيد الراعي أنفاسه!');
+            return;
+        }
+
+        sound.init();
+        const phrase = BEDOUIN_PHRASES.shepherdShout[Math.floor(Math.random() * BEDOUIN_PHRASES.shepherdShout.length)];
+        sound.playShepherdShout(phrase);
+
+        this.shepherd.shoutAnim = 1.0;
+        this.dog.barkAnim = 1.0;
+        this.shoutCooldownTimer = this.shoutCooldownMax;
+
+        // فقاعة كلام فوق الراعي
+        this.bubbles.push(new SpeechBubble(this.shepherd.x, this.shepherd.y - 95, phrase, '#fef3c7', '#92400e', 2200));
+
+        // موجات صوتية مرئية
+        for (let i = 0; i < 18; i++) {
+            const angle = Math.PI + (Math.random() - 0.5) * 1.2;
+            const speed = 4 + Math.random() * 6;
+            this.particles.push(new Particle(
+                this.shepherd.x - 20,
+                this.shepherd.y - 60,
+                Math.cos(angle) * speed,
+                Math.sin(angle) * speed,
+                '#fbbf24',
+                4,
+                700
+            ));
+        }
+
+        // تأثير الصراخ على جميع الأعداء في الشاشة
+        this.enemies.forEach(enemy => {
+            if (enemy.state === 'attacking') {
+                if (enemy.type === 'thief') {
+                    // اللصوص يرتبكون ويتجمدون من الخوف
+                    enemy.state = 'stunned';
+                    enemy.stunTimer = 3200;
+                    this.bubbles.push(new SpeechBubble(enemy.x, enemy.y - 75, "يا ويلي انكشفنا!", '#fee2e2', '#991b1b', 1600));
+                } else {
+                    // الذئاب والنسور تتراجع للخلف بفزع
+                    enemy.x = Math.max(20, enemy.x - 130);
+                    if (enemy.type === 'eagle') {
+                        enemy.swooping = false;
+                        enemy.y = enemy.baseY;
+                    }
+                }
+            }
+        });
+    }
+
+    // إطلاق السلاح نحو نقطة الهدف
+    shootAt(targetX, targetY) {
+        if (this.state !== 'playing') return;
+        sound.init();
+
+        const now = Date.now();
+        const spec = WEAPONS[this.selectedWeapon];
+        if (now - this.lastShotTime < spec.cooldown) return;
+        this.lastShotTime = now;
+
+        const startX = this.shepherd.x - 18;
+        const startY = this.shepherd.y - 54;
+
+        // حساب المتجه مع تعويض ذكي للجاذبية ليصل المقذوف بدقة لنقطة نقر اللاعب
+        const dx = targetX - startX;
+        const dy = targetY - startY;
+        const dist = Math.hypot(dx, dy);
+        const flightTime = Math.max(8, dist / spec.speed);
+
+        const vx = dx / flightTime;
+        const vy = (dy / flightTime) - 0.5 * spec.gravity * flightTime;
+
+        this.projectiles.push(new Projectile(startX, startY, vx, vy, this.selectedWeapon, this.weaponDamageLevel));
+        this.shepherd.throwAnim = 1.0;
+        sound.playThrow(this.selectedWeapon);
+    }
+
+    update(dt) {
+        if (this.state !== 'playing') return;
+
+        // تحديث مؤقت تهدئة الصيحة
+        if (this.shoutCooldownTimer > 0) {
+            this.shoutCooldownTimer = Math.max(0, this.shoutCooldownTimer - dt);
+            const pct = (this.shoutCooldownTimer / this.shoutCooldownMax) * 100;
+            document.getElementById('shoutCooldownOverlay').style.height = `${pct}%`;
+            const statusText = document.getElementById('shoutStatusText');
+            const shoutBtn = document.getElementById('shoutBtn');
+            if (this.shoutCooldownTimer === 0) {
+                statusText.textContent = 'جاهزة!';
+                shoutBtn.classList.add('shout-ready');
+            } else {
+                statusText.textContent = `${Math.ceil(this.shoutCooldownTimer / 1000)}ث`;
+                shoutBtn.classList.remove('shout-ready');
+            }
+        }
+
+        // تحريك حركات الراعي والكلب
+        if (this.shepherd.throwAnim > 0) this.shepherd.throwAnim = Math.max(0, this.shepherd.throwAnim - 0.08);
+        if (this.shepherd.shoutAnim > 0) this.shepherd.shoutAnim = Math.max(0, this.shepherd.shoutAnim - 0.04);
+        if (this.dog.barkAnim > 0) this.dog.barkAnim = Math.max(0, this.dog.barkAnim - 0.06);
+
+        // توليد الأعداء تدريجياً
+        if (this.enemiesToSpawn.length > 0) {
+            this.spawnTimer -= dt;
+            if (this.spawnTimer <= 0) {
+                const nextType = this.enemiesToSpawn.shift();
+                this.enemies.push(new Enemy(nextType, this.wave));
+                this.spawnTimer = this.spawnInterval;
+            }
+        } else if (this.enemies.length === 0) {
+            // انتهت الموجة بنجاح!
+            this.openUpgradeShop();
+            return;
+        }
+
+        // تحديث الأغنام
+        this.sheepList.forEach(s => {
+            s.phase += 0.06;
+            if (s.scared > 0) s.scared = Math.max(0, s.scared - 0.03);
+        });
+
+        // تحديث المقذوفات والتحقق من الإصابات
+        for (let i = this.projectiles.length - 1; i >= 0; i--) {
+            const p = this.projectiles[i];
+            const status = p.update();
+
+            // فحص التصادم مع الأعداء
+            for (let j = 0; j < this.enemies.length; j++) {
+                const e = this.enemies[j];
+                if (e.state === 'fleeing') continue;
+
+                const enemyCenterY = e.type === 'eagle' ? e.y : e.y - e.height * 0.5;
+                const dist = Math.hypot(p.x - e.x, p.y - enemyCenterY);
+                const hitRadius = (e.width * 0.55) + p.radius;
+
+                if (dist <= hitRadius) {
+                    p.active = false;
+                    p.hitSomething = true;
+                    this.handleEnemyHit(e, p);
+                    break;
+                }
+            }
+
+            if (!p.active) {
+                // إذا أخطأ المقذوف الهدف وسقط على الأرض -> القطيع يصدر صوت استغاثة!
+                if (!p.hitSomething && status === 'missed') {
+                    this.triggerSheepDistress();
+                }
+                this.projectiles.splice(i, 1);
+            }
+        }
+
+        // تحديث الأعداء
+        const flockFrontX = this.sheepList.length > 0 ? this.sheepList[0].baseX - 15 : W * 0.66;
+
+        for (let i = this.enemies.length - 1; i >= 0; i--) {
+            const e = this.enemies[i];
+            e.update(dt, flockFrontX);
+
+            // إزالة العدو الهارب بعد خروجه من الشاشة
+            if (e.state === 'fleeing' && (e.x < -80 || e.y < -80)) {
+                this.enemies.splice(i, 1);
+                continue;
+            }
+
+            // التحقق من وصول العدو للقطيع
+            if (e.state === 'attacking' && e.x >= flockFrontX) {
+                this.dog.barkAnim = 1.0;
+                if (this.sheepList.length > 0) {
+                    this.sheepList.pop(); // فقدان خروف
+                    this.triggerSheepDistress(true);
+                    this.updateHUD();
+                }
+                // العدو يهرب بالغنائم
+                e.state = 'fleeing';
+
+                if (this.sheepList.length === 0) {
+                    this.triggerGameOver();
+                    return;
+                }
+            }
+        }
+
+        // تحديث فقاعات الحوار والجزيئات
+        for (let i = this.bubbles.length - 1; i >= 0; i--) {
+            this.bubbles[i].update(dt);
+            if (this.bubbles[i].age >= this.bubbles[i].duration) {
+                this.bubbles.splice(i, 1);
+            }
+        }
+
+        for (let i = this.particles.length - 1; i >= 0; i--) {
+            this.particles[i].update(dt);
+            if (this.particles[i].life <= 0) {
+                this.particles.splice(i, 1);
+            }
+        }
+    }
+
+    handleEnemyHit(enemy, projectile) {
+        sound.playHit();
+        enemy.hp -= projectile.damage;
+
+        // تأثير شرار/غبار عند الإصابة
+        for (let k = 0; k < 10; k++) {
+            this.particles.push(new Particle(
+                projectile.x,
+                projectile.y,
+                (Math.random() - 0.5) * 6,
+                (Math.random() - 0.8) * 6,
+                '#fbbf24',
+                3.5,
+                450
+            ));
+        }
+
+        if (enemy.hp <= 0) {
+            enemy.state = 'fleeing';
+            this.score += enemy.points;
+            this.updateHUD();
+
+            if (enemy.type === 'wolf') {
+                // الذئب يعوي ويهرب
+                sound.playWolfHowl();
+                const howlText = BEDOUIN_PHRASES.wolfHit[Math.floor(Math.random() * BEDOUIN_PHRASES.wolfHit.length)];
+                this.bubbles.push(new SpeechBubble(enemy.x, enemy.y - 45, howlText, '#fef2f2', '#991b1b', 1800));
+            } else if (enemy.type === 'thief') {
+                // اللص يقول "الله لا يوفقك" باللهجة البدوية ويهرب
+                const thiefText = BEDOUIN_PHRASES.thiefHit[Math.floor(Math.random() * BEDOUIN_PHRASES.thiefHit.length)];
+                sound.playThiefCry(thiefText);
+                this.bubbles.push(new SpeechBubble(enemy.x, enemy.y - 75, thiefText, '#fef3c7', '#78350f', 2200));
+            } else if (enemy.type === 'eagle') {
+                // النسر يصرخ ويهرب
+                sound.playEagleScreech();
+                const eagleText = BEDOUIN_PHRASES.eagleHit[Math.floor(Math.random() * BEDOUIN_PHRASES.eagleHit.length)];
+                this.bubbles.push(new SpeechBubble(enemy.x, enemy.y - 30, eagleText, '#fffbeb', '#92400e', 1700));
+            }
+        } else {
+            // إرجاع العدو خطوة للخلف عند الضربة غير القاضية
+            enemy.x = Math.max(10, enemy.x - 28);
+            this.bubbles.push(new SpeechBubble(enemy.x, enemy.y - 55, "آخ!", '#ffffff', '#dc2626', 800));
+        }
+    }
+
+    triggerSheepDistress(urgent = false) {
+        if (this.sheepList.length === 0) return;
+        sound.playSheepDistress();
+
+        // جعل الأغنام تقفز بخوف
+        this.sheepList.forEach(s => s.scared = 1.0);
+
+        const randomSheep = this.sheepList[Math.floor(Math.random() * this.sheepList.length)];
+        const phrase = urgent
+            ? "ماءءء! أكلنا الذيب يا راعي!"
+            : BEDOUIN_PHRASES.sheepHelp[Math.floor(Math.random() * BEDOUIN_PHRASES.sheepHelp.length)];
+
+        // منع تكرار الفقاعات فوق الأغنام بكثرة
+        const existingSheepBubble = this.bubbles.some(b => b.text.includes('ماءءء'));
+        if (!existingSheepBubble || urgent) {
+            this.bubbles.push(new SpeechBubble(randomSheep.baseX, randomSheep.baseY - 38, phrase, '#ffffff', '#1e293b', 1600));
+        }
+    }
+
+    openUpgradeShop() {
+        this.state = 'upgrade';
+        document.getElementById('waveCompleteTitle').textContent = `كفو يا راعي! انتهت الموجة ${this.wave}`;
+        this.refreshShopUI();
+        document.getElementById('upgradeScreen').classList.remove('hidden');
+    }
+
+    refreshShopUI() {
+        document.getElementById('shopPointsDisplay').textContent = this.score;
+        const wCost = 200 * this.weaponDamageLevel;
+        const sCost = 180 * this.shoutLevel;
+
+        document.getElementById('weaponLevelDesc').textContent = `المستوى الحالي: ${this.weaponDamageLevel} (زيادة الضرر والسرعة)`;
+        document.getElementById('weaponUpgradeCost').textContent = `${wCost} 🪙`;
+
+        document.getElementById('shoutLevelDesc').textContent = `المستوى الحالي: ${this.shoutLevel} (تقليل الانتظار)`;
+        document.getElementById('shoutUpgradeCost').textContent = `${sCost} 🪙`;
+    }
+
+    triggerGameOver() {
+        this.state = 'gameover';
+        document.getElementById('finalScore').textContent = this.score;
+        document.getElementById('finalWave').textContent = this.wave;
+        document.getElementById('gameOverScreen').classList.remove('hidden');
+    }
+
+    updateHUD() {
+        document.getElementById('sheepCountDisplay').textContent = `${this.sheepList.length} / 10`;
+        document.getElementById('scoreDisplay').textContent = this.score;
+        document.getElementById('waveDisplay').textContent = this.wave;
+    }
+
+    // --- 5. رسم المشهد البدوي المتكامل (Canvas 2D) ---
+    draw() {
+        ctx.clearRect(0, 0, W, H);
+        this.drawDesertBackground();
+        this.drawBedouinTentAndCampfire();
+        this.drawFlock();
+        this.drawGuardDog();
+        this.drawShepherd();
+        this.drawAimGuide();
+
+        // رسم الأعداء والمقذوفات والفقاعات
+        this.enemies.forEach(e => e.draw(ctx));
+        this.projectiles.forEach(p => p.draw(ctx));
+        this.particles.forEach(pt => pt.draw(ctx));
+        this.bubbles.forEach(b => b.draw(ctx));
+    }
+
+    drawDesertBackground() {
+        const cycle = (this.wave - 1) % 3;
+        const skyGrad = ctx.createLinearGradient(0, 0, 0, groundY);
+
+        if (cycle === 0) {
+            // نهار البادية الصافي
+            skyGrad.addColorStop(0, '#0284c7');
+            skyGrad.addColorStop(0.55, '#7dd3fc');
+            skyGrad.addColorStop(1, '#fef08a');
+        } else if (cycle === 1) {
+            // غروب ذهبي ساحر
+            skyGrad.addColorStop(0, '#4c1d95');
+            skyGrad.addColorStop(0.45, '#db2777');
+            skyGrad.addColorStop(0.8, '#f97316');
+            skyGrad.addColorStop(1, '#fde047');
+        } else {
+            // ليل مقمر مع نجوم
+            skyGrad.addColorStop(0, '#090d16');
+            skyGrad.addColorStop(0.6, '#1e1b4b');
+            skyGrad.addColorStop(1, '#312e81');
+        }
+
+        ctx.fillStyle = skyGrad;
+        ctx.fillRect(0, 0, W, groundY);
+
+        // الشمس أو القمر والنجوم
+        if (cycle === 2) {
+            // نجوم متلألئة
+            this.stars.forEach(st => {
+                st.twinkle += 0.03;
+                const alpha = 0.4 + Math.sin(st.twinkle) * 0.4;
+                ctx.fillStyle = `rgba(255, 255, 255, ${alpha})`;
+                ctx.beginPath();
+                ctx.arc(st.x * W, st.y * H, st.size, 0, Math.PI * 2);
+                ctx.fill();
+            });
+            // هلال القمر
+            ctx.fillStyle = '#fef9c3';
+            ctx.beginPath();
+            ctx.arc(W * 0.18, H * 0.18, 28, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = '#131631';
+            ctx.beginPath();
+            ctx.arc(W * 0.18 + 10, H * 0.18 - 6, 24, 0, Math.PI * 2);
+            ctx.fill();
+        } else {
+            // قرص الشمس
+            const sunY = cycle === 0 ? H * 0.18 : groundY - 35;
+            ctx.fillStyle = cycle === 0 ? 'rgba(254, 240, 138, 0.9)' : 'rgba(253, 224, 71, 0.85)';
+            ctx.beginPath();
+            ctx.arc(W * 0.2, sunY, cycle === 0 ? 34 : 46, 0, Math.PI * 2);
+            ctx.fill();
+        }
+
+        // الكثبان الرملية البعيدة
+        ctx.fillStyle = cycle === 2 ? '#1e293b' : (cycle === 1 ? '#b45309' : '#eab308');
+        ctx.beginPath();
+        ctx.moveTo(0, groundY);
+        ctx.quadraticCurveTo(W * 0.25, groundY - 75, W * 0.52, groundY - 25);
+        ctx.quadraticCurveTo(W * 0.78, groundY - 85, W, groundY - 30);
+        ctx.lineTo(W, groundY);
+        ctx.closePath();
+        ctx.fill();
+
+        // الكثبان المتوسطة
+        ctx.fillStyle = cycle === 2 ? '#334155' : (cycle === 1 ? '#9a3412' : '#ca8a04');
+        ctx.beginPath();
+        ctx.moveTo(0, groundY);
+        ctx.quadraticCurveTo(W * 0.35, groundY - 30, W * 0.65, groundY - 55);
+        ctx.quadraticCurveTo(W * 0.88, groundY - 20, W, groundY - 45);
+        ctx.lineTo(W, groundY);
+        ctx.closePath();
+        ctx.fill();
+
+        // أرض البادية الأمامية
+        const sandGrad = ctx.createLinearGradient(0, groundY, 0, H);
+        if (cycle === 2) {
+            sandGrad.addColorStop(0, '#3f3226');
+            sandGrad.addColorStop(1, '#1c1510');
+        } else {
+            sandGrad.addColorStop(0, '#d97706');
+            sandGrad.addColorStop(0.4, '#b45309');
+            sandGrad.addColorStop(1, '#78350f');
+        }
+        ctx.fillStyle = sandGrad;
+        ctx.fillRect(0, groundY, W, H - groundY);
+
+        // خط الأفق الرملي
+        ctx.strokeStyle = 'rgba(254, 243, 199, 0.25)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(0, groundY);
+        ctx.lineTo(W, groundY);
+        ctx.stroke();
+    }
+
+    drawBedouinTentAndCampfire() {
+        const tentX = W * 0.91;
+        const tentY = groundY;
+
+        ctx.save();
+        // خيمة بيت الشعر البدوية السوداء المخططة
+        ctx.fillStyle = '#18181b';
+        ctx.beginPath();
+        ctx.moveTo(tentX - 75, tentY);
+        ctx.lineTo(tentX - 45, tentY - 58);
+        ctx.lineTo(tentX + 35, tentY - 62);
+        ctx.lineTo(tentX + 75, tentY);
+        ctx.closePath();
+        ctx.fill();
+
+        // خطوط بيت الشعر البيضاء والحمراء
+        ctx.strokeStyle = '#dc2626';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(tentX - 42, tentY - 50);
+        ctx.lineTo(tentX + 32, tentY - 54);
+        ctx.stroke();
+
+        // أطناب الخيمة (الحبال)
+        ctx.strokeStyle = '#78350f';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(tentX - 45, tentY - 58);
+        ctx.lineTo(tentX - 95, tentY + 4);
+        ctx.stroke();
+
+        // نار المخيم الصغيرة أمام بيت الشعر
+        const fireX = tentX - 88;
+        const fireY = tentY + 14;
+        const flicker = Math.sin(Date.now() * 0.015) * 4;
+
+        // حطب النار
+        ctx.strokeStyle = '#451a03';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(fireX - 10, fireY + 3);
+        ctx.lineTo(fireX + 10, fireY - 2);
+        ctx.moveTo(fireX - 8, fireY - 2);
+        ctx.lineTo(fireX + 8, fireY + 3);
+        ctx.stroke();
+
+        // لهب النار
+        ctx.fillStyle = '#f97316';
+        ctx.beginPath();
+        ctx.moveTo(fireX - 8, fireY);
+        ctx.quadraticCurveTo(fireX, fireY - 22 - flicker, fireX + 8, fireY);
+        ctx.fill();
+
+        ctx.fillStyle = '#fde047';
+        ctx.beginPath();
+        ctx.moveTo(fireX - 4, fireY);
+        ctx.quadraticCurveTo(fireX, fireY - 13 - flicker * 0.6, fireX + 4, fireY);
+        ctx.fill();
+
+        ctx.restore();
+    }
+
+    drawFlock() {
+        this.sheepList.forEach(s => {
+            const hop = s.scared > 0
+                ? Math.abs(Math.sin(s.phase * 4)) * 12
+                : Math.abs(Math.sin(s.phase)) * 2;
+
+            ctx.save();
+            ctx.translate(s.baseX, s.baseY - hop);
+            ctx.scale(s.size, s.size);
+
+            // أرجل الخروف
+            ctx.strokeStyle = '#1c1917';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.moveTo(-10, -4);
+            ctx.lineTo(-10, 6);
+            ctx.moveTo(8, -4);
+            ctx.lineTo(8, 6);
+            ctx.stroke();
+
+            // صوف الخروف الأبيض الكثيف
+            ctx.fillStyle = '#f8fafc';
+            ctx.strokeStyle = '#cbd5e1';
+            ctx.lineWidth = 1.5;
+            const puffs = [
+                [-8, -12, 10], [2, -14, 11], [10, -10, 9],
+                [-2, -7, 10], [-12, -8, 8]
+            ];
+            puffs.forEach(([px, py, r]) => {
+                ctx.beginPath();
+                ctx.arc(px, py, r, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.stroke();
+            });
+
+            // رأس الخروف متجه لليسار (يراقب الخطر)
+            ctx.fillStyle = '#292524';
+            ctx.beginPath();
+            ctx.ellipse(-17, -12, 7, 5.5, -0.2, 0, Math.PI * 2);
+            ctx.fill();
+
+            // أذن الخروف
+            ctx.beginPath();
+            ctx.ellipse(-13, -15, 4, 2.5, 0.5, 0, Math.PI * 2);
+            ctx.fill();
+
+            // عين الخروف
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.arc(-19, -13, 1.8, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.restore();
+        });
+    }
+
+    drawGuardDog() {
+        const d = this.dog;
+        const bounce = d.barkAnim > 0 ? Math.sin(d.barkAnim * Math.PI * 4) * 5 : 0;
+
+        ctx.save();
+        ctx.translate(d.x, d.y - bounce);
+
+        // ذيل الكلب
+        ctx.strokeStyle = '#92400e';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(14, -14);
+        ctx.quadraticCurveTo(22, -24, 18, -28);
+        ctx.stroke();
+
+        // أرجل
+        ctx.strokeStyle = '#78350f';
+        ctx.lineWidth = 3.5;
+        ctx.beginPath();
+        ctx.moveTo(-10, -8);
+        ctx.lineTo(-12, 2);
+        ctx.moveTo(10, -8);
+        ctx.lineTo(12, 2);
+        ctx.stroke();
+
+        // الجسم
+        ctx.fillStyle = '#b45309';
+        ctx.beginPath();
+        ctx.ellipse(0, -13, 16, 8, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // الرأس
+        ctx.beginPath();
+        ctx.arc(-15, -20, 8, 0, Math.PI * 2);
+        ctx.fill();
+
+        // خطم الكلب
+        ctx.fillStyle = '#451a03';
+        ctx.beginPath();
+        ctx.ellipse(-22, -19, 5, 3.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // طوق أحمر
+        ctx.strokeStyle = '#dc2626';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(-10, -24);
+        ctx.lineTo(-8, -13);
+        ctx.stroke();
+
+        ctx.restore();
+    }
+
+    drawShepherd() {
+        const s = this.shepherd;
+        ctx.save();
+        ctx.translate(s.x, s.y);
+
+        // الثوب البدوي الأبيض/البيج
+        ctx.fillStyle = '#fef3c7';
+        ctx.strokeStyle = '#d97706';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(-14, 0);
+        ctx.lineTo(-10, -56);
+        ctx.lineTo(12, -56);
+        ctx.lineTo(16, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // العباءة / البشت البني المفتوح
+        ctx.fillStyle = '#78350f';
+        ctx.beginPath();
+        ctx.moveTo(-6, -56);
+        ctx.lineTo(13, -56);
+        ctx.lineTo(18, -2);
+        ctx.lineTo(4, -2);
+        ctx.closePath();
+        ctx.fill();
+
+        // حزام الوسط
+        ctx.fillStyle = '#451a03';
+        ctx.fillRect(-11, -34, 24, 5);
+
+        // الرأس
+        ctx.fillStyle = '#d97706';
+        ctx.beginPath();
+        ctx.arc(0, -67, 10, 0, Math.PI * 2);
+        ctx.fill();
+
+        // الشماغ / الكوفية الحمراء والبيضاء
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.moveTo(-12, -72);
+        ctx.quadraticCurveTo(0, -82, 12, -72);
+        ctx.lineTo(16, -46);
+        ctx.lineTo(6, -52);
+        ctx.lineTo(-14, -50);
+        ctx.closePath();
+        ctx.fill();
+
+        // نقشة الشماغ الحمراء
+        ctx.strokeStyle = '#dc2626';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(-10, -68);
+        ctx.lineTo(10, -68);
+        ctx.moveTo(8, -62);
+        ctx.lineTo(13, -52);
+        ctx.stroke();
+
+        // العقال الأسود الأصيل
+        ctx.strokeStyle = '#09090b';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.ellipse(0, -74, 11, 3.5, 0, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // ذراع الراعي وسلاحه الحالي
+        const armAngle = -0.4 - this.shepherd.throwAnim * 0.9;
+        ctx.save();
+        ctx.translate(-6, -48);
+        ctx.rotate(armAngle);
+
+        // الذراع
+        ctx.strokeStyle = '#fef3c7';
+        ctx.lineWidth = 6;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(-18, -8);
+        ctx.stroke();
+
+        // رسم السلاح في يد الراعي
+        if (this.selectedWeapon === 'staff') {
+            ctx.strokeStyle = '#451a03';
+            ctx.lineWidth = 4;
+            ctx.beginPath();
+            ctx.moveTo(-18, -32);
+            ctx.lineTo(-18, 26);
+            ctx.stroke();
+        } else if (this.selectedWeapon === 'bow') {
+            ctx.strokeStyle = '#92400e';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.arc(-16, -8, 18, Math.PI * 0.6, Math.PI * 1.4);
+            ctx.stroke();
+        } else if (this.selectedWeapon === 'slingshot') {
+            ctx.strokeStyle = '#b45309';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.moveTo(-18, -8);
+            ctx.lineTo(-26, -16);
+            ctx.moveTo(-18, -8);
+            ctx.lineTo(-26, -2);
+            ctx.stroke();
+        }
+
+        ctx.restore();
+        ctx.restore();
+    }
+
+    // رسم خط/نقاط تصويب خفيفة لمساعدة اللاعب
+    drawAimGuide() {
+        if (this.state !== 'playing' || !this.pointer.active) return;
+
+        const startX = this.shepherd.x - 18;
+        const startY = this.shepherd.y - 54;
+        const spec = WEAPONS[this.selectedWeapon];
+
+        const dx = this.pointer.x - startX;
+        const dy = this.pointer.y - startY;
+        const dist = Math.hypot(dx, dy);
+        if (dist < 20) return;
+
+        const flightTime = Math.max(8, dist / spec.speed);
+        const vx = dx / flightTime;
+        const vy = (dy / flightTime) - 0.5 * spec.gravity * flightTime;
+
+        ctx.save();
+        ctx.fillStyle = 'rgba(254, 240, 138, 0.55)';
+        for (let step = 2; step <= Math.min(flightTime, 16); step += 2) {
+            const px = startX + vx * step;
+            const py = startY + vy * step + 0.5 * spec.gravity * step * step;
+            ctx.beginPath();
+            ctx.arc(px, py, 3, 0, Math.PI * 2);
+            ctx.fill();
+        }
+
+        // دائرة تصويب عند مؤشر اللاعب
+        ctx.strokeStyle = 'rgba(251, 191, 36, 0.75)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(this.pointer.x, this.pointer.y, 12, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+    }
+}
+
+// --- 6. تهيئة اللعبة وربط الأحداث ---
+let game = null;
+let lastTimestamp = 0;
+
+function showToast(msg) {
+    const toast = document.getElementById('toastMsg');
+    toast.textContent = msg;
+    toast.classList.remove('hidden');
+    clearTimeout(toast._timer);
+    toast._timer = setTimeout(() => {
+        toast.classList.add('hidden');
+    }, 2000);
+}
+
+function gameLoop(timestamp) {
+    if (!lastTimestamp) lastTimestamp = timestamp;
+    const dt = Math.min(50, timestamp - lastTimestamp);
+    lastTimestamp = timestamp;
+
+    if (game) {
+        game.update(dt);
+        game.draw();
+    }
+
+    requestAnimationFrame(gameLoop);
+}
+
+window.onload = function () {
+    resizeCanvas();
+    game = new ShepherdGame();
+
+    // أزرار الشاشات الرئيسية
+    document.getElementById('startGameBtn').addEventListener('click', () => {
+        document.getElementById('startScreen').classList.add('hidden');
+        document.getElementById('hudTop').classList.remove('hidden');
+        document.getElementById('hudBottom').classList.remove('hidden');
+        game.startNewGame();
+    });
+
+    document.getElementById('playAgainBtn').addEventListener('click', () => {
+        document.getElementById('gameOverScreen').classList.add('hidden');
+        game.startNewGame();
+    });
+
+    document.getElementById('nextWaveBtn').addEventListener('click', () => {
+        document.getElementById('upgradeScreen').classList.add('hidden');
+        game.setupWave(game.wave + 1);
+        game.state = 'playing';
+    });
+
+    // أزرار المتجر بين الموجات
+    document.getElementById('buySheepBtn').addEventListener('click', () => {
+        if (game.sheepList.length >= 10) {
+            showToast('القطيع مكتمل (10 أغنام) ما شاء الله!');
+            return;
+        }
+        if (game.score >= 150) {
+            game.score -= 150;
+            game.addSheep();
+            game.updateHUD();
+            game.refreshShopUI();
+            showToast('تمت إضافة خروف جديد للقطيع 🐑');
+        } else {
+            showToast('نقاطك لا تكفي لشراء خروف!');
+        }
+    });
+
+    document.getElementById('upgradeSlingshotBtn').addEventListener('click', () => {
+        const cost = 200 * game.weaponDamageLevel;
+        if (game.score >= cost) {
+            game.score -= cost;
+            game.weaponDamageLevel++;
+            game.updateHUD();
+            game.refreshShopUI();
+            showToast('تمت تقوية الأسلحة بنجاح! 💪');
+        } else {
+            showToast('نقاطك لا تكفي لهذه الترقية!');
+        }
+    });
+
+    document.getElementById('upgradeShoutBtn').addEventListener('click', () => {
+        const cost = 180 * game.shoutLevel;
+        if (game.score >= cost) {
+            game.score -= cost;
+            game.shoutLevel++;
+            game.shoutCooldownMax = Math.max(4000, 10000 - (game.shoutLevel - 1) * 1500);
+            game.updateHUD();
+            game.refreshShopUI();
+            showToast('أصبحت صيحة النخوة أسرع وأقوى! 🗣️');
+        } else {
+            showToast('نقاطك لا تكفي لهذه الترقية!');
+        }
+    });
+
+    // أزرار التحكم العلوي (كتم الصوت والإيقاف المؤقت)
+    document.getElementById('muteBtn').addEventListener('click', (e) => {
+        const isMuted = sound.toggleMute();
+        e.currentTarget.textContent = isMuted ? '🔇' : '🔊';
+    });
+
+    document.getElementById('pauseBtn').addEventListener('click', () => {
+        if (game.state === 'playing') {
+            game.state = 'paused';
+            document.getElementById('pauseScreen').classList.remove('hidden');
+        }
+    });
+
+    document.getElementById('resumeBtn').addEventListener('click', () => {
+        document.getElementById('pauseScreen').classList.add('hidden');
+        game.state = 'playing';
+    });
+
+    document.getElementById('restartFromPauseBtn').addEventListener('click', () => {
+        document.getElementById('pauseScreen').classList.add('hidden');
+        game.startNewGame();
+    });
+
+    // أزرار اختيار الأسلحة
+    document.querySelectorAll('.weapon-btn[data-weapon]').forEach(btn => {
+        btn.addEventListener('click', () => {
+            game.selectWeapon(btn.dataset.weapon);
+        });
+    });
+
+    // اختصارات لوحة المفاتيح (الأرقام 1 إلى 5 + المسافة للصراخ)
+    window.addEventListener('keydown', (e) => {
+        if (e.key === '1') game.selectWeapon('stone');
+        else if (e.key === '2') game.selectWeapon('slingshot');
+        else if (e.key === '3') game.selectWeapon('bow');
+        else if (e.key === '4') game.selectWeapon('staff');
+        else if (e.key === '5' || e.code === 'Space') {
+            if (game.state === 'playing') {
+                e.preventDefault();
+                game.triggerShepherdShout();
+            }
+        }
+    });
+
+    // أحداث الماوس واللمس على Canvas للتصويب والإطلاق
+    canvas.addEventListener('mousemove', (e) => {
+        const rect = canvas.getBoundingClientRect();
+        game.pointer.x = e.clientX - rect.left;
+        game.pointer.y = e.clientY - rect.top;
+        game.pointer.active = true;
+    });
+
+    canvas.addEventListener('mouseleave', () => {
+        game.pointer.active = false;
+    });
+
+    canvas.addEventListener('mousedown', (e) => {
+        if (e.button !== 0) return;
+        const rect = canvas.getBoundingClientRect();
+        const x = e.clientX - rect.left;
+        const y = e.clientY - rect.top;
+        game.pointer.x = x;
+        game.pointer.y = y;
+        game.pointer.active = true;
+        game.shootAt(x, y);
+    });
+
+    canvas.addEventListener('touchstart', (e) => {
+        if (e.touches.length > 0) {
+            const rect = canvas.getBoundingClientRect();
+            const touch = e.touches[0];
+            const x = touch.clientX - rect.left;
+            const y = touch.clientY - rect.top;
+            game.pointer.x = x;
+            game.pointer.y = y;
+            game.pointer.active = true;
+            game.shootAt(x, y);
+        }
+    }, { passive: true });
+
+    canvas.addEventListener('touchmove', (e) => {
+        if (e.touches.length > 0) {
+            const rect = canvas.getBoundingClientRect();
+            const touch = e.touches[0];
+            game.pointer.x = touch.clientX - rect.left;
+            game.pointer.y = touch.clientY - rect.top;
+        }
+    }, { passive: true });
+
+    // بدء حلقة الرسم والحركة
+    requestAnimationFrame(gameLoop);
+};
+</script>
+</body>
+</html>
